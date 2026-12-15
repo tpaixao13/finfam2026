@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026.15.5 — boleto paga a fatura certa quando as parcelas repetem o total (15/12/2026)
+
+- **Anuidade em 12x (ex.: Caixa, R$ 17,25):** as faturas de dezembro e janeiro têm o mesmo total, e a regra do boleto
+  exigia uma ÚNICA fatura com aquele valor. Com duas, ficava em dúvida e o "PAGAMENTO DE BOLETO" virava despesa
+  (com o lançamento automático ligado). Agora escolhe a fatura em aberto que **vence mais perto do pagamento** (o
+  vencimento real do banco, se informado; senão o dia de vencimento do cartão), até 25 dias de distância. Só fica em
+  dúvida quando duas vencem igualmente perto (ex.: dois cartões no mesmo dia).
+
 ## 2026.15.4 — janela de editar não fecha ao selecionar o valor com o mouse (18/11/2026)
 
 - **Editar despesa (e todas as janelas):** selecionar o valor arrastando o mouse e soltar fora da caixa contava como

@@ -1520,13 +1520,16 @@ def test_add_months_crosses_the_year_both_ways():
     assert of.add_months(d(2026, 11, 5), 0) == d(2026, 11, 5)
 
 
+PAY = TODAY - timedelta(days=1)  # day(1): o dia do boleto; a fatura do teste vence nesse dia
+
+
 def test_boleto_pays_invoice_of_card_not_connected(client, family, bank, txs):  # noqa: F811
     """Caixa (cartão só no FinFam): "PAGAMENTO DE BOLETO" de R$ 17,25 = a fatura em aberto → fatura paga, não vira despesa."""
     acc, _cc, _ = _connect(client, family, bank, txs)
     caixa = family.post('/cards', json={'supports_credit': True, 'last_digits': '8379', 'bank': 'Caixa',
-                                        'due_day': 29, 'best_buy_day': 19}).json()['card']
+                                        'due_day': PAY.day, 'best_buy_day': 31}).json()['card']
     r = family.post('/expenses', json={'description': 'ANUIDADE NAC DIFERENCIADA', 'amount': '17.25', 'category': 'Outros',
-                                       'payment_method': 'Cartão de Crédito', 'card_id': caixa['id'], 'date': day(5)[:10]})
+                                       'payment_method': 'Cartão de Crédito', 'card_id': caixa['id'], 'date': PAY.isoformat()})
     assert r.status_code in (200, 201), r.text
     anuidade = r.json()['expenses'][0]['id']
     txs[acc] += [{'id': 'bol', 'type': 'DEBIT', 'amount': -17.25, 'date': day(1), 'description': 'PAGAMENTO DE BOLETO'},
@@ -1543,11 +1546,33 @@ def test_boleto_with_two_invoices_of_same_total_asks(client, family, bank, txs):
     acc, _cc, _ = _connect(client, family, bank, txs)
     for digits, bank_name in (('8379', 'Caixa'), ('1111', 'Itaú')):
         card = family.post('/cards', json={'supports_credit': True, 'last_digits': digits, 'bank': bank_name,
-                                           'due_day': 29, 'best_buy_day': 19}).json()['card']
+                                           'due_day': PAY.day, 'best_buy_day': 31}).json()['card']
         family.post('/expenses', json={'description': f'Compra {bank_name}', 'amount': '50', 'category': 'Outros',
-                                       'payment_method': 'Cartão de Crédito', 'card_id': card['id'], 'date': day(5)[:10]})
+                                       'payment_method': 'Cartão de Crédito', 'card_id': card['id'], 'date': PAY.isoformat()})
     txs[acc].append({'id': 'bol2', 'type': 'DEBIT', 'amount': -50.0, 'date': day(1), 'description': 'PAGAMENTO DE BOLETO'})
     _post_item(family)
     assert BankTransaction.query.filter_by(pluggy_id='bol2').one().status == 'pending'  # duas possíveis: você decide
     assert not any(e.paid for e in Expense.query.filter(Expense.description.like('Compra %')))
+    session.remove()
+
+
+
+def test_boleto_pays_this_month_when_installments_repeat_the_total(client, family, bank, txs):  # noqa: F811
+    """Anuidade em 12x de R$ 17,25: as faturas de dez e jan têm o mesmo total. Pago no vencimento de dez,
+    marca só a de dezembro (antes ficava em dúvida e o boleto virava despesa)."""
+    from datetime import date as d
+    from app.models import CreditCard
+    acc, _cc, _ = _connect(client, family, bank, txs)
+    caixa = family.post('/cards', json={'supports_credit': True, 'last_digits': '8379', 'bank': 'Caixa',
+                                        'due_day': TODAY.day, 'best_buy_day': 31}).json()['card']
+    r = family.post('/expenses', json={'description': 'ANUIDADE NAC DIFERENCIADA', 'amount': '206.40',
+                                       'category': 'Taxa/Anuidade', 'payment_method': 'Cartão de Crédito',
+                                       'card_id': caixa['id'], 'installments': 12, 'date': TODAY.replace(day=1).isoformat()})
+    assert r.status_code in (200, 201), r.text
+    txs[acc].append({'id': 'bol-a', 'type': 'DEBIT', 'amount': -17.2, 'date': day(0), 'description': 'PAGAMENTO DE BOLETO'})
+    _post_item(family)
+    bol = BankTransaction.query.filter_by(pluggy_id='bol-a').one()
+    assert bol.status == 'ignored' and 'Caixa •••• 8379' in bol.reason, (bol.status, bol.reason)
+    paid = sorted((e.year, e.month) for e in Expense.query.filter_by(card_id=caixa['id'], paid=True))
+    assert paid == [(TODAY.year, TODAY.month)]   # só a do mês do pagamento
     session.remove()

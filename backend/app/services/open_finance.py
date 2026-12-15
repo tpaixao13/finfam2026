@@ -557,13 +557,13 @@ def reconcile_bill_payment(tx: BankTransaction, bills_only: bool = False, max_ga
          .update({'paid': True}, synchronize_session=False))
         return f'Pagamento da fatura {name} de {MONTH_NAMES_SHORT[m - 1]}/{y}: fatura marcada como paga.'
     # 2) pela fatura do FinFam com o mesmo total (cartão que não está conectado ao banco, ex.: Caixa).
-    #    Boleto ("PAGAMENTO DE BOLETO") só quando é a ÚNICA fatura em aberto com esse valor, ao centavo.
-    found = _finfam_invoices(uids, tx.date, amount, unpaid_only=bills_only)
-    if bills_only and not (len(found) == 1 and _BILL_LIKE.search(tx.description or '')):
+    #    Boleto ("PAGAMENTO DE BOLETO"): a fatura em aberto com esse valor, ao centavo, que vence mais perto do
+    #    pagamento (até BOLETO_MAX_GAP dias); duas igualmente perto (dois cartões), fica para a pessoa decidir.
+    found = _closest_invoice(_finfam_invoices(uids, tx.date, amount, unpaid_only=bills_only), tx.date,
+                             BOLETO_MAX_GAP if bills_only else None)
+    if found is None or (bills_only and not _BILL_LIKE.search(tx.description or '')):
         return None
-    if not found:
-        return None
-    items, m, y = found[0]
+    items, m, y = found
     for e in items:
         e.paid = True
     card = db.session.get(CreditCard, items[0].card_id)
@@ -592,6 +592,32 @@ def _finfam_invoices(uids: list, day: date, amount: Decimal, unpaid_only: bool =
             if abs(sum(Decimal(str(e.amount)) for e in items) - amount) <= Decimal('0.05'):
                 out.append((items, m, y))
     return out
+
+
+BOLETO_MAX_GAP = 25  # boleto sem "fatura" no texto: só a fatura que vence até 25 dias antes/depois do pagamento
+
+
+def _invoice_due(items: list, month: int, year: int) -> date:
+    """Vencimento da fatura do FinFam: o real, se o banco informou; senão o dia de vencimento do cartão."""
+    from calendar import monthrange
+    from app.services.card_cycles import cycle_of_bill
+    card = db.session.get(CreditCard, items[0].card_id)
+    cycle = cycle_of_bill(card, year, month) if card else None
+    if cycle:
+        return cycle.due_date
+    return date(year, month, min((card.due_day if card else None) or 10, monthrange(year, month)[1]))
+
+
+def _closest_invoice(found: list, day: date, max_gap: int | None) -> tuple | None:
+    """A fatura que vence mais perto do pagamento. Uma anuidade em 12x deixa várias faturas com o mesmo
+    total (dez e jan): paga em 14/12, é a que vence em 14/12. Empate (dois cartões vencendo igual): None."""
+    ranked = sorted(((abs((_invoice_due(items, m, y) - day).days), (items, m, y)) for items, m, y in found),
+                    key=lambda r: r[0])
+    if not ranked or (max_gap is not None and ranked[0][0] > max_gap):
+        return None
+    if len(ranked) > 1 and ranked[1][0] == ranked[0][0]:
+        return None
+    return ranked[0][1]
 
 
 _BILL_LIKE = re.compile(r'boleto|pagamento|pgto|pagto|fatura|cart[aã]o', re.I)
