@@ -67,7 +67,7 @@ function PaintModal({ goal, square, onClose, onDone }:
   const [busy, setBusy] = useState(false)
   const undo = !!square?.paid_at
   const path = square ? `/goals/${goal.id}/squares/${square.id}` : ''
-  const investments = useFixedInvestments(!!square && !undo, goal.title)
+  const { list: investments, hint: investmentsHint } = useFixedInvestments(!!square && !undo, goal.title)
 
   async function confirm(e: React.FormEvent) {
     e.preventDefault()
@@ -96,7 +96,7 @@ function PaintModal({ goal, square, onClose, onDone }:
                 <Select value={bank} onChange={(e) => setBank(e.target.value)} placeholder="Não informar" options={meta?.banks ?? []} />
               </Field>
               <Field label="Aplicou em algum investimento? (opcional)" className="span-2"
-                hint={investment ? 'O valor entra como aporte nesse investimento, com o mesmo tipo e taxa, e aparece em Investimentos.' : undefined}>
+                hint={investment ? 'O valor entra como aporte nesse investimento, com o mesmo tipo e taxa, e aparece em Investimentos.' : investmentsHint}>
                 <Select value={investment} onChange={(e) => setInvestment(e.target.value)} placeholder="Não, ficou na conta"
                   options={investments.map((i) => ({ value: i.id, label: `${i.description || i.investment_type} · ${i.annual_rate.toLocaleString('pt-BR')}% a.a.${i.user_name ? ` · ${i.user_name}` : ''}` }))} />
               </Field>
@@ -108,16 +108,21 @@ function PaintModal({ goal, square, onClose, onDone }:
   )
 }
 
-/** Investimentos que podem receber o depósito: renda fixa em reais, sem os aportes que a própria meta já lançou. */
+/** Investimentos que podem receber o depósito: renda fixa em reais, sem os aportes que a própria meta já lançou.
+ *  `hint` diz por que a lista está vazia (carregando, erro ou nenhum cadastrado). */
 function useFixedInvestments(open: boolean, goalTitle: string) {
-  const [list, setList] = useState<Investment[]>([])
+  const [state, setState] = useState<{ list: Investment[]; hint?: string }>({ list: [] })
   useEffect(() => {
     if (!open) return
     let alive = true
+    setState({ list: [], hint: 'Carregando seus investimentos…' })
     api.get<{ fixed: Investment[] }>('/investments')
-      .then((r) => { if (alive) setList(r.fixed.filter((i) => i.currency === 'BRL' && !(i.description ?? '').endsWith(` · ${goalTitle}`))) })
-      .catch(() => undefined)
+      .then((r) => {
+        const list = r.fixed.filter((i) => i.currency === 'BRL' && !(i.description ?? '').endsWith(` · ${goalTitle}`))
+        if (alive) setState({ list, hint: list.length ? undefined : 'Você ainda não tem investimento de renda fixa em reais. Cadastre em Investimentos para aplicar aqui.' })
+      })
+      .catch((e: unknown) => { if (alive) setState({ list: [], hint: `Não deu para carregar os investimentos: ${e instanceof Error ? e.message : 'erro'}` }) })
     return () => { alive = false }
   }, [open, goalTitle])
-  return list
+  return state
 }

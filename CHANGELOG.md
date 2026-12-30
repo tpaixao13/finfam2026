@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026.17.1 — lista de investimentos ao pintar o quadrado (30/12/2026)
+
+- Na janela "Depositar na meta", quando a lista "Aplicou em algum investimento?" está vazia, agora aparece o
+  motivo logo abaixo: carregando, nenhum investimento de renda fixa em reais cadastrado, ou o erro ao carregar.
+  Antes a lista só mostrava "Não, ficou na conta", sem explicar.
+
 ## 2026.17.0 — quadradinho aplicado em investimento (30/12/2026)
 
 - **Ao pintar um quadrado**, a janela pergunta também "Aplicou em algum investimento?". Escolhendo um investimento
