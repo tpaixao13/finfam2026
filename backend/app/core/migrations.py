@@ -102,6 +102,7 @@ _ALTERS = [
     'ALTER TABLE bank_transactions ADD COLUMN bill_pinned BOOLEAN DEFAULT 0',
     # limpeza de dados órfãos (usuário/família já excluídos) — não podem ser herdados
     'DELETE FROM goals WHERE user_id NOT IN (SELECT id FROM users)',
+    'DELETE FROM goal_squares WHERE goal_id NOT IN (SELECT id FROM goals)',
     'DELETE FROM category_rules WHERE tenant_id NOT IN (SELECT id FROM tenants)',
     'UPDATE credit_cards SET account_id = NULL WHERE account_id IN '
     '(SELECT id FROM credit_accounts WHERE user_id NOT IN (SELECT id FROM users))',

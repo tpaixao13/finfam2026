@@ -16,6 +16,7 @@ from datetime import datetime, date as _date, timedelta
 from sqlalchemy import func, and_, or_
 from app.core.db import db
 from app.models import Goal, Expense
+from app.services import goal_squares
 from app.services.finance import sum_expenses_month, sum_salaries_month, brl as _brl
 
 
@@ -84,6 +85,9 @@ def calculate(goal: Goal, uids: list, month: int, year: int) -> dict:
             q = q.filter(Expense.category == goal.category)
         current = float(q.scalar() or 0)
 
+    elif goal.type == 'squares':
+        current = goal_squares.saved(goal)
+
     else:
         current = 0.0
 
@@ -145,6 +149,9 @@ def calculate(goal: Goal, uids: list, month: int, year: int) -> dict:
         goal.type, status, current, target, remaining,
         days_remaining, pct, over_amount, forecast
     )
+    if goal.type == 'squares' and status != 'completed':
+        coaching = goal_squares.coaching(goal, remaining) + (
+            f' {coaching}' if status in ('ahead', 'behind', 'at_risk') else '')
 
     # ── Ritmo ideal vs atual ─────────────────────────────────────────
     ideal_pace   = (target / days_total) if days_total else None

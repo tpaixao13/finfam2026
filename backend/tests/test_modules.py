@@ -101,6 +101,71 @@ def test_goals(family):
     assert family.get('/goals').json()['goals'] == []
 
 
+def test_squares_goal(family, other_family):
+    from app.services.goal_squares import split
+    from decimal import Decimal
+    assert split(Decimal('125250'), 500) == [Decimal(i) for i in range(1, 501)]
+    odd = split(Decimal('10000.50'), 100)
+    assert sum(odd) == Decimal('10000.50') and min(odd) > 0 and odd == sorted(odd)
+
+    too_small = family.post('/goals', json={'title': 'X', 'type': 'squares', 'target_amount': '100', 'squares_count': 500})
+    assert too_small.status_code == 400 and 'mínimo' in too_small.json()['detail']
+    assert family.post('/goals', json={'title': 'X', 'type': 'squares', 'target_amount': '5000',
+                                       'squares_count': 77}).status_code == 400
+
+    r = family.post('/goals', json={'title': 'Viagem', 'type': 'squares', 'target_amount': '5050',
+                                    'squares_count': 100, 'shuffle': False})
+    assert r.status_code == 201, r.text
+    goal = r.json()['goal']
+    gid, squares = goal['id'], goal['squares']
+    assert [s['amount'] for s in squares] == list(range(1, 101)) and goal['current'] == 0
+    big = squares[-1]
+
+    r = family.post(f"/goals/{gid}/squares/{big['id']}", json={'bank': 'Nubank'})
+    assert r.status_code == 200 and r.json()['goal']['current'] == 100
+    assert 'Faltam 99' in r.json()['message']
+    assert family.post(f"/goals/{gid}/squares/{big['id']}").status_code == 400  # já pintado
+    painted = next(s for s in r.json()['goal']['squares'] if s['id'] == big['id'])
+    assert painted['bank'] == 'Nubank' and painted['paid_at']
+
+    # outra família não vê nem pinta
+    assert other_family.post(f"/goals/{gid}/squares/{squares[0]['id']}").status_code == 404
+    assert other_family.delete(f"/goals/{gid}/squares/{big['id']}").status_code == 404
+    other = other_family.post('/goals', json={'title': 'Dela', 'type': 'squares', 'target_amount': '1275',
+                                              'squares_count': 50}).json()['goal']
+    # quadrado de outra meta pela URL da minha: 404
+    assert family.post(f"/goals/{gid}/squares/{other['squares'][0]['id']}").status_code == 404
+
+    # tipo e valor não mudam; nome muda
+    assert family.patch(f'/goals/{gid}', json={'target_amount': '9000'}).status_code == 400
+    assert family.patch(f'/goals/{gid}', json={'type': 'saving'}).status_code == 400
+    assert family.patch(f'/goals/{gid}', json={'title': 'Viagem 2027', 'target_amount': '5050'}).status_code == 200
+    saving = family.post('/goals', json={'title': 'Reserva', 'type': 'saving', 'target_amount': '100'}).json()['goal']
+    assert 'squares' not in saving
+    assert family.patch(f"/goals/{saving['id']}", json={'type': 'squares'}).status_code == 400
+
+    assert family.delete(f"/goals/{gid}/squares/{big['id']}").status_code == 200
+    g = next(x for x in family.get('/goals').json()['goals'] if x['id'] == gid)
+    assert g['current'] == 0 and g['title'] == 'Viagem 2027'
+    assert family.delete(f"/goals/{gid}/squares/{big['id']}").status_code == 400  # já desfeito
+
+    for s in squares:
+        family.post(f"/goals/{gid}/squares/{s['id']}")
+    g = next(x for x in family.get('/goals').json()['goals'] if x['id'] == gid)
+    assert g['status'] == 'completed' and g['pct'] == 100
+
+    # arquivada: os quadrados não mudam mais
+    family.delete(f'/goals/{gid}')
+    assert family.delete(f"/goals/{gid}/squares/{big['id']}").status_code == 400
+    # o painel não leva a grade
+    assert all('squares' not in x for x in family.get('/dashboard').json()['goals'])
+    # excluir o quadrado junto com a meta (cascade)
+    from app.models import Goal, GoalSquare
+    session.delete(session.get(Goal, gid))
+    session.commit()
+    assert GoalSquare.query.filter(GoalSquare.goal_id == gid).count() == 0
+
+
 def test_rules_conflict(family):
     assert family.post('/rules', json={'keyword': 'uber', 'category': 'Transporte'}).status_code == 201
     assert family.post('/rules', json={'keyword': 'UBER', 'category': 'Lazer'}).status_code == 409

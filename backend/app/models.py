@@ -634,6 +634,7 @@ class Goal(Base):
         'saving': ('💰', 'Economizar'),
         'spending_limit': ('📉', 'Limite de gastos'),
         'debt_reduction': ('💳', 'Quitar dívida'),
+        'squares': ('🟩', 'Quadradinhos'),
     }
 
     id = Column(Integer, primary_key=True)
@@ -654,9 +655,26 @@ class Goal(Base):
     def emoji(self) -> str:
         return self.TYPES.get(self.type, ('🎯', ''))[0]
 
+    # só na meta em quadradinhos: os quadrados na ordem da grade
+    squares = relationship('GoalSquare', order_by='GoalSquare.slot', cascade='all, delete-orphan')
+
     @property
     def type_label(self) -> str:
         return self.TYPES.get(self.type, ('', self.type))[1]
+
+
+class GoalSquare(Base):
+    """Um quadrado da meta em quadradinhos: pintado = depósito feito daquele valor."""
+    __tablename__ = 'goal_squares'
+
+    id = Column(Integer, primary_key=True)
+    goal_id = Column(Integer, ForeignKey('goals.id'), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey('users.id'), nullable=False)  # dono da meta (backup e limpeza)
+    number = Column(Integer, nullable=False)   # 1..n: ordem do valor
+    slot = Column(Integer, nullable=False)     # posição na grade
+    amount = Column(Numeric(12, 2), nullable=False)
+    paid_at = Column(DateTime, nullable=True)
+    bank = Column(Text, nullable=True)         # de onde saiu o depósito (opcional)
 
 
 class CategoryRule(Base):

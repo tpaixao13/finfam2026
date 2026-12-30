@@ -97,7 +97,8 @@ def meta():
         'variable_income_sources': fin.VARIABLE_INCOME_SOURCES,
         'goal_types': [{'id': 'saving', 'label': 'Economizar', 'emoji': '💰'},
                        {'id': 'spending_limit', 'label': 'Limite de gastos', 'emoji': '📉'},
-                       {'id': 'debt_reduction', 'label': 'Quitar dívida', 'emoji': '💳'}],
+                       {'id': 'debt_reduction', 'label': 'Quitar dívida', 'emoji': '💳'},
+                       {'id': 'squares', 'label': 'Quadradinhos', 'emoji': '🟩'}],
         'category_colors': fin.CATEGORY_COLORS, 'payment_colors': fin.PAYMENT_COLORS,
     }
 

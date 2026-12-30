@@ -72,7 +72,7 @@ def dashboard(period: Period = Depends(get_period), ctx: Ctx = Depends(get_ctx))
         },
         'people': people,
         'insights': generate_insights(uids, month, year, cards=_cards(ctx)),
-        'goals': [goal_out(d) for d in calculate_all(goals, uids, month, year)[:3]],
+        'goals': [goal_out(d, with_squares=False) for d in calculate_all(goals, uids, month, year)[:3]],
         'pending': [expense_out(e, today) for e in pending],
         'pending_total': round(sum(float(e.amount) for e in pending), 2),
         'recent': [expense_out(e, today) for e in recent],

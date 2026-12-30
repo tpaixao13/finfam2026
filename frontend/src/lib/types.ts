@@ -39,7 +39,10 @@ export interface Goal {
   completed_at: string | null; current: number; remaining: number; pct: number; pct_used: number
   over_amount: number; status: string; status_label: string; status_color: string; coaching: string
   forecast: string | null; days_remaining: number | null
+  squares?: GoalSquare[]  // só na meta em quadradinhos, na ordem da grade
 }
+
+export interface GoalSquare { id: number; number: number; amount: number; paid_at: string | null; bank: string | null }
 
 export interface Card {
   id: number; user_id: number; owner_name: string | null; label: string; nickname: string | null

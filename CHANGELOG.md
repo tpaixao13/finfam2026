@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026.16.0 — meta em quadradinhos (30/12/2026)
+
+- **Novo tipo de meta "Quadradinhos"** (o desafio dos quadradinhos): você escolhe quanto quer juntar e em quantos
+  quadrados (50, 100, 200, 300, 365 ou 500). Cada quadrado vale um valor crescente — com 500 quadrados e
+  R$ 125.250, de R$ 1 a R$ 500 —, e a soma bate exatamente com o total. Os valores ficam embaralhados na grade ou
+  em ordem.
+  - A cada depósito, clique no quadrado daquele valor e ele fica pintado (pode dizer de qual banco saiu). Clicar de
+    novo num quadrado pintado desfaz o depósito.
+  - O progresso, o prazo e os avisos funcionam como nas outras metas. No bot, o `/metas` mostra quantos quadrados
+    já foram pintados.
+  - Na meta em quadradinhos o tipo e o valor não mudam depois de criada (os quadrados já foram calculados); o nome e
+    o prazo podem ser editados.
+- As outras metas (Economizar, Limite de gastos, Quitar dívida) não mudaram.
+- Tabela nova `goal_squares`, criada sozinha na atualização. Ao excluir a meta, a conta ou a família, os quadrados
+  vão junto.
+
 ## 2026.15.5 — boleto paga a fatura certa quando as parcelas repetem o total (15/12/2026)
 
 - **Anuidade em 12x (ex.: Caixa, R$ 17,25):** as faturas de dezembro e janeiro têm o mesmo total, e a regra do boleto

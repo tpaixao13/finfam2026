@@ -320,7 +320,7 @@ def _bar(pct: float) -> str:
 def goals_text(r: dict) -> str:
     """/metas: progresso de cada meta ativa."""
     if not r['goals']:
-        return '🎯 Nenhuma meta ativa. Crie em <b>Metas</b> no site (economizar, limite de gastos ou quitar dívida).'
+        return '🎯 Nenhuma meta ativa. Crie em <b>Metas</b> no site (economizar, limite de gastos, quitar dívida ou quadradinhos).'
     lines = [f'🎯 <b>Metas</b> — {MONTHS[r["month"] - 1]}/{r["year"]}']
     for g in r['goals']:
         lines.append('')
@@ -332,6 +332,9 @@ def goals_text(r: dict) -> str:
                                                          else f'restam {brl(g["remaining"])}'))
         else:
             lines.append(f'{_bar(g["pct"])} {g["pct"]:.0f}% · {brl(g["current"])} de {brl(g["target_amount"])}')
+            if g.get('squares'):
+                done = sum(1 for s in g['squares'] if s['paid_at'])
+                lines.append(f'🟩 {done} de {len(g["squares"])} quadrados pintados')
             due = f' · até {dm(g["due_date"])}/{g["due_date"][:4]}' if g.get('due_date') else ''
             lines.append(f'{h(g["status_label"])}{due}')
     return '\n'.join(lines)

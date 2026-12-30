@@ -137,10 +137,12 @@ def salary_out(s: Salary) -> dict:
     }
 
 
-def goal_out(d: dict) -> dict:
-    """`d` é o dicionário de goal_service.calculate()."""
+def goal_out(d: dict, with_squares: bool = True) -> dict:
+    """`d` é o dicionário de goal_service.calculate(). O painel não desenha a grade: `with_squares=False`."""
     g: Goal = d['goal']
-    return {
+    squares = {'squares': [{'id': s.id, 'number': s.number, 'amount': money(s.amount), 'paid_at': iso(s.paid_at),
+                            'bank': s.bank} for s in g.squares]} if g.type == 'squares' and with_squares else {}
+    return squares | {
         'id': g.id, 'user_id': g.user_id, 'title': g.title, 'type': g.type,
         'type_label': g.type_label, 'emoji': g.emoji, 'category': g.category,
         'target_amount': money(g.target_amount), 'start_date': iso(g.start_date),
