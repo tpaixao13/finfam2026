@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026.18.1 — editar série só muda as próximas não pagas (30/12/2026)
+
+- Ao editar uma conta recorrente (ou uma parcela) com **"Aplicar às próximas … não pagas"** marcado, a mudança
+  vale para a despesa editada e para as **próximas ainda não pagas**. As já pagas e as de meses anteriores ficam
+  como estavam (antes, todas as da série eram alteradas, inclusive as pagas).
+
 ## 2026.18.0 — quadradinho aplicado em investimento do banco (30/12/2026)
 
 - A lista "Aplicou em algum investimento?" (ao pintar um quadrado) agora mostra também os investimentos que o

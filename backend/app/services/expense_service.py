@@ -185,7 +185,7 @@ def expense_to_data(e: Expense) -> ExpenseData:
 
 def update_expense(uids: list, expense: Expense, data: ExpenseData, apply_to_group: bool = False) -> str:
     """Atualiza a despesa (recalculando o mês da fatura) e, se pedido, propaga
-    descrição/categoria/pagamento/cartão para as demais parcelas ou recorrências."""
+    descrição/categoria/pagamento/cartão para as próximas parcelas ou recorrências ainda não pagas."""
     card, bill_month, bill_year = resolve_card(uids, data.payment_method, data.card_id,
                                                data.day, data.month, data.year)
     expense.user_id = data.user_id
@@ -210,8 +210,10 @@ def update_expense(uids: list, expense: Expense, data: ExpenseData, apply_to_gro
         noun = 'recorrências'
 
     if group_filter is not None:
-        siblings = Expense.query.filter(group_filter, Expense.id != expense.id,
-                                        Expense.user_id.in_(uids)).all()
+        # só as próximas ainda não pagas: as já pagas (e os meses de trás) ficam como foram
+        siblings = Expense.query.filter(group_filter, Expense.id != expense.id, Expense.user_id.in_(uids),
+                                        Expense.paid.isnot(True),
+                                        Expense.year * 100 + Expense.month >= expense.year * 100 + expense.month).all()
         for s in siblings:
             s.description = expense.description
             s.category = expense.category
@@ -220,7 +222,8 @@ def update_expense(uids: list, expense: Expense, data: ExpenseData, apply_to_gro
             s.card_id = expense.card_id
             if expense.recurring_group_id:
                 s.amount = expense.amount  # recorrência tem o mesmo valor
-        message = f'Alterações aplicadas a todas as {len(siblings) + 1} {noun}.'
+        message = (f'Alterações aplicadas a esta e às {len(siblings)} próximas {noun} não pagas.' if siblings
+                   else f'Despesa atualizada. Não há próximas {noun} em aberto para alterar.')
 
     db.session.commit()
     return message

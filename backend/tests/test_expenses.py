@@ -75,9 +75,16 @@ def test_recurring_and_group_edit(family):
     gid = items[0]['series']['group_id']
     r = family.patch(f"/expenses/{items[0]['id']}", json={'amount': '59.90', 'category': 'Assinaturas',
                                                          'apply_to_group': True})
-    assert r.status_code == 200 and 'todas as 4' in r.json()['message']
+    assert r.status_code == 200 and 'às 3 próximas' in r.json()['message']
     lst = family.get('/expenses', params={'month': 0, 'year': 2026, 'category': 'Assinaturas'}).json()
     assert lst['total'] == 4 and all(i['amount'] == 59.9 for i in lst['items'])
+
+    # só as próximas não pagas: a paga e a do mês anterior ficam como estavam
+    assert family.post('/expenses/pay', json={'ids': [items[3]['id']], 'paid': True}).status_code == 200
+    r = family.patch(f"/expenses/{items[2]['id']}", json={'amount': '62.90', 'apply_to_group': True})
+    assert 'às 0' not in r.json()['message']
+    by_id = {i['id']: i for i in family.get('/expenses', params={'month': 0, 'year': 2026}).json()['items']}
+    assert [by_id[i['id']]['amount'] for i in items] == [59.9, 59.9, 62.9, 59.9]
     assert family.delete(f'/expenses/recurring-groups/{gid}').status_code == 200
     assert family.get('/expenses', params={'month': 0, 'year': 2026}).json()['total'] == 0
 

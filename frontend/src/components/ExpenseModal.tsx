@@ -210,7 +210,7 @@ export function ExpenseModal() {
           <Check label="Já está pago" checked={f.paid} onChange={(v) => set('paid', v)}
             hint={f.mode !== 'avista' ? 'Vale só para a primeira ocorrência' : undefined} />
           {editing && expense?.series && (
-            <Check label={`Aplicar a todas as ${expense.series.type === 'parcelado' ? 'parcelas' : 'recorrências'}`}
+            <Check label={`Aplicar às próximas ${expense.series.type === 'parcelado' ? 'parcelas' : 'recorrências'} não pagas`}
               checked={f.apply_to_group} onChange={(v) => set('apply_to_group', v)}
               hint="Descrição, categoria, pagamento e cartão" />
           )}
