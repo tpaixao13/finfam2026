@@ -100,9 +100,11 @@ _ALTERS = [
     'ALTER TABLE bank_transactions ADD COLUMN bill_prev_amount NUMERIC(12,2)',
     'ALTER TABLE bank_transactions ADD COLUMN bill_prev_bank TEXT',
     'ALTER TABLE bank_transactions ADD COLUMN bill_pinned BOOLEAN DEFAULT 0',
+    'ALTER TABLE goal_squares ADD COLUMN investment_id INTEGER REFERENCES investments(id)',
     # limpeza de dados órfãos (usuário/família já excluídos) — não podem ser herdados
     'DELETE FROM goals WHERE user_id NOT IN (SELECT id FROM users)',
     'DELETE FROM goal_squares WHERE goal_id NOT IN (SELECT id FROM goals)',
+    'UPDATE goal_squares SET investment_id = NULL WHERE investment_id NOT IN (SELECT id FROM investments)',
     'DELETE FROM category_rules WHERE tenant_id NOT IN (SELECT id FROM tenants)',
     'UPDATE credit_cards SET account_id = NULL WHERE account_id IN '
     '(SELECT id FROM credit_accounts WHERE user_id NOT IN (SELECT id FROM users))',

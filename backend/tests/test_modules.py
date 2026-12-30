@@ -149,6 +149,53 @@ def test_squares_goal(family, other_family):
     assert g['current'] == 0 and g['title'] == 'Viagem 2027'
     assert family.delete(f"/goals/{gid}/squares/{big['id']}").status_code == 400  # já desfeito
 
+    # aplicado num investimento: vira aporte com o mesmo tipo e taxa; desfazer apaga o aporte
+    today = date.today()
+    cdb = family.post('/investments', json={'description': 'CDB Nubank', 'amount': '1000', 'investment_type': 'CDB',
+                                            'annual_rate': '12', 'month': today.month, 'year': today.year})
+    assert cdb.status_code == 201, cdb.text
+    cdb_id = cdb.json()['investment']['id']
+    r = family.post(f"/goals/{gid}/squares/{big['id']}", json={'investment_id': cdb_id})
+    assert r.status_code == 200 and 'aplicado em CDB Nubank' in r.json()['message']
+    sq = next(s for s in r.json()['goal']['squares'] if s['id'] == big['id'])
+    fixed = family.get('/investments').json()['fixed']
+    aporte = next(i for i in fixed if i['id'] == sq['investment_id'])
+    assert aporte['amount'] == 100 and aporte['investment_type'] == 'CDB' and aporte['annual_rate'] == 12
+    assert 'Viagem' in aporte['description']
+    # o segundo quadrado do mês soma no mesmo aporte
+    r = family.post(f"/goals/{gid}/squares/{squares[0]['id']}", json={'investment_id': cdb_id})
+    fixed = family.get('/investments').json()['fixed']
+    assert len(fixed) == 2 and next(i for i in fixed if i['id'] == aporte['id'])['amount'] == 101
+    family.delete(f"/goals/{gid}/squares/{squares[0]['id']}")
+    assert next(i for i in family.get('/investments').json()['fixed'] if i['id'] == aporte['id'])['amount'] == 100
+    r = family.delete(f"/goals/{gid}/squares/{big['id']}")
+    assert 'também saiu' in r.json()['message']
+    assert [i['id'] for i in family.get('/investments').json()['fixed']] == [cdb_id]
+    # investimento de outra família: 404
+    alheio = other_family.post('/investments', json={'amount': '50', 'investment_type': 'CDB', 'annual_rate': '10',
+                                                     'month': today.month, 'year': today.year}).json()['investment']
+    assert family.post(f"/goals/{gid}/squares/{big['id']}", json={'investment_id': alheio['id']}).status_code == 404
+    assert not next(s for s in family.get('/goals').json()['goals'][0]['squares'] if s['id'] == big['id'])['paid_at']
+    assert family.post(f"/goals/{gid}/squares/{big['id']}", json={'investment_id': 0}).status_code == 422
+    # aporte apagado em Investimentos: o quadrado perde o vínculo e desfazer não mexe em mais nada
+    r = family.post(f"/goals/{gid}/squares/{big['id']}", json={'investment_id': cdb_id})
+    aporte_id = next(s for s in r.json()['goal']['squares'] if s['id'] == big['id'])['investment_id']
+    assert family.delete(f'/investments/{aporte_id}').status_code == 200
+    sq = next(s for s in family.get('/goals').json()['goals'][0]['squares'] if s['id'] == big['id'])
+    assert sq['paid_at'] and sq['investment_id'] is None
+    assert family.delete(f"/goals/{gid}/squares/{big['id']}").status_code == 200
+    assert [i['id'] for i in family.get('/investments').json()['fixed']] == [cdb_id]
+    # centavos: somar e tirar não deixa resto de ponto flutuante
+    cents = family.post('/goals', json={'title': 'Moedas', 'type': 'squares', 'target_amount': '12.75',
+                                        'squares_count': 50, 'shuffle': False}).json()['goal']
+    small = cents['squares'][:3]  # 0,01 · 0,01 · 0,02 …
+    for s in small:
+        family.post(f"/goals/{cents['id']}/squares/{s['id']}", json={'investment_id': cdb_id})
+    for s in small:
+        r = family.delete(f"/goals/{cents['id']}/squares/{s['id']}")
+        assert 'também saiu' in r.json()['message'], r.text
+    assert [i['id'] for i in family.get('/investments').json()['fixed']] == [cdb_id]
+
     for s in squares:
         family.post(f"/goals/{gid}/squares/{s['id']}")
     g = next(x for x in family.get('/goals').json()['goals'] if x['id'] == gid)

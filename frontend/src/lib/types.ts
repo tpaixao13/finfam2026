@@ -42,7 +42,10 @@ export interface Goal {
   squares?: GoalSquare[]  // só na meta em quadradinhos, na ordem da grade
 }
 
-export interface GoalSquare { id: number; number: number; amount: number; paid_at: string | null; bank: string | null }
+export interface GoalSquare {
+  id: number; number: number; amount: number; paid_at: string | null; bank: string | null
+  investment_id: number | null; investment: string | null  // aporte lançado ao pintar
+}
 
 export interface Card {
   id: number; user_id: number; owner_name: string | null; label: string; nickname: string | null

@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026.17.0 — quadradinho aplicado em investimento (30/12/2026)
+
+- **Ao pintar um quadrado**, a janela pergunta também "Aplicou em algum investimento?". Escolhendo um investimento
+  de renda fixa em reais (ex.: CDB Nubank), o valor do quadrado entra como **aporte** nele, com o mesmo dono, tipo
+  e taxa, e aparece em **Investimentos** (com o rendimento).
+  - Os quadrados do mesmo mês somam num único aporte ("CDB Nubank · Viagem 2027"), para uma meta de 500 quadrados
+    não encher a tela de Investimentos.
+  - Desfazer o quadrado tira o valor do aporte; o aporte zerado some.
+  - Cripto e investimentos em outra moeda não aparecem na lista (o quadrado é em R$).
+- Segurança: dois cliques ao mesmo tempo não pintam duas vezes nem somam o aporte em dobro (atualização
+  condicional no banco). Se o aporte for apagado por qualquer caminho (em Investimentos, ou ao remover o membro
+  da família), o quadrado perde o vínculo e não pode mexer no investimento de mais ninguém.
+
 ## 2026.16.0 — meta em quadradinhos (30/12/2026)
 
 - **Novo tipo de meta "Quadradinhos"** (o desafio dos quadradinhos): você escolhe quanto quer juntar e em quantos

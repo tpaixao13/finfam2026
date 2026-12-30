@@ -675,6 +675,9 @@ class GoalSquare(Base):
     amount = Column(Numeric(12, 2), nullable=False)
     paid_at = Column(DateTime, nullable=True)
     bank = Column(Text, nullable=True)         # de onde saiu o depósito (opcional)
+    investment_id = Column(Integer, ForeignKey('investments.id'), nullable=True)  # aporte lançado ao pintar
+    # backref sem cascade: apagar o investimento (por qualquer caminho) grava NULL aqui
+    investment = relationship('Investment', backref='goal_squares')
 
 
 class CategoryRule(Base):

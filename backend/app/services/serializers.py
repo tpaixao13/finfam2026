@@ -2,6 +2,7 @@
 import calendar
 from datetime import date as _date, datetime
 
+from app.core.db import db
 from app.models import CreditCard, Expense, Goal, Investment, Salary, Tenant, User
 from app.services.finance import CREDIT
 
@@ -137,11 +138,23 @@ def salary_out(s: Salary) -> dict:
     }
 
 
+def _squares_out(g: Goal) -> list[dict]:
+    """Quadrados na ordem da grade. O aporte só aparece se ainda for da família da meta."""
+    owner = db.session.get(User, g.user_id)
+    family = owner.tenant_id if owner else None
+
+    def aporte(s):
+        inv = s.investment
+        return inv if inv is not None and inv.user is not None and inv.user.tenant_id == family else None
+    return [{'id': s.id, 'number': s.number, 'amount': money(s.amount), 'paid_at': iso(s.paid_at), 'bank': s.bank,
+             'investment_id': aporte(s).id if aporte(s) else None,
+             'investment': aporte(s).description if aporte(s) else None} for s in g.squares]
+
+
 def goal_out(d: dict, with_squares: bool = True) -> dict:
     """`d` é o dicionário de goal_service.calculate(). O painel não desenha a grade: `with_squares=False`."""
     g: Goal = d['goal']
-    squares = {'squares': [{'id': s.id, 'number': s.number, 'amount': money(s.amount), 'paid_at': iso(s.paid_at),
-                            'bank': s.bank} for s in g.squares]} if g.type == 'squares' and with_squares else {}
+    squares = {'squares': _squares_out(g)} if g.type == 'squares' and with_squares else {}
     return squares | {
         'id': g.id, 'user_id': g.user_id, 'title': g.title, 'type': g.type,
         'type_label': g.type_label, 'emoji': g.emoji, 'category': g.category,

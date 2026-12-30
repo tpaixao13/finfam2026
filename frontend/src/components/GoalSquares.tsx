@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { brl, dateBR } from '../lib/format'
 import { useAction, useSession } from '../lib/session'
-import type { Goal, GoalSquare } from '../lib/types'
+import type { Goal, GoalSquare, Investment } from '../lib/types'
 import { Button, Field, Modal, Money, Segmented, Select } from './ui'
 
 const SQUARE_COUNTS = [50, 100, 200, 300, 365, 500]
@@ -63,17 +63,20 @@ function PaintModal({ goal, square, onClose, onDone }:
   const act = useAction()
   const { meta } = useSession()
   const [bank, setBank] = useState('')
+  const [investment, setInvestment] = useState('')
   const [busy, setBusy] = useState(false)
   const undo = !!square?.paid_at
   const path = square ? `/goals/${goal.id}/squares/${square.id}` : ''
+  const investments = useFixedInvestments(!!square && !undo, goal.title)
 
   async function confirm(e: React.FormEvent) {
     e.preventDefault()
     if (!square) return
     setBusy(true)
-    const r = await act(() => undo ? api.del<{ message: string }>(path) : api.post<{ message: string }>(path, { bank: bank || null }))
+    const r = await act(() => undo ? api.del<{ message: string }>(path) : api.post<{ message: string }>(path,
+      { bank: bank || null, investment_id: investment ? Number(investment) : null }))
     setBusy(false)
-    if (r) { setBank(''); onClose(); onDone() }
+    if (r) { setBank(''); setInvestment(''); onClose(); onDone() }
   }
 
   return (
@@ -84,12 +87,18 @@ function PaintModal({ goal, square, onClose, onDone }:
         <form id="paint-form" className="form-grid" onSubmit={confirm}>
           <p className="span-2"><Money value={square.amount} tone={undo ? 'income' : undefined} className="paint-value" /></p>
           {undo ? (
-            <p className="span-2 muted">Depositado em {dateBR(square.paid_at)}{square.bank ? ` · ${square.bank}` : ''}. O quadrado volta a ficar em branco e o valor sai de "{goal.title}".</p>
+            <p className="span-2 muted">Depositado em {dateBR(square.paid_at)}{square.bank ? ` · ${square.bank}` : ''}{square.investment ? ` · aplicado em ${square.investment}` : ''}.
+              {' '}O quadrado volta a ficar em branco e o valor sai de "{goal.title}"{square.investment ? ' e do aporte em Investimentos' : ''}.</p>
           ) : (
             <>
               <p className="span-2 muted">O quadrado fica pintado e o valor entra em "{goal.title}".</p>
               <Field label="Saiu de qual conta? (opcional)" className="span-2">
                 <Select value={bank} onChange={(e) => setBank(e.target.value)} placeholder="Não informar" options={meta?.banks ?? []} />
+              </Field>
+              <Field label="Aplicou em algum investimento? (opcional)" className="span-2"
+                hint={investment ? 'O valor entra como aporte nesse investimento, com o mesmo tipo e taxa, e aparece em Investimentos.' : undefined}>
+                <Select value={investment} onChange={(e) => setInvestment(e.target.value)} placeholder="Não, ficou na conta"
+                  options={investments.map((i) => ({ value: i.id, label: `${i.description || i.investment_type} · ${i.annual_rate.toLocaleString('pt-BR')}% a.a.${i.user_name ? ` · ${i.user_name}` : ''}` }))} />
               </Field>
             </>
           )}
@@ -97,4 +106,18 @@ function PaintModal({ goal, square, onClose, onDone }:
       )}
     </Modal>
   )
+}
+
+/** Investimentos que podem receber o depósito: renda fixa em reais, sem os aportes que a própria meta já lançou. */
+function useFixedInvestments(open: boolean, goalTitle: string) {
+  const [list, setList] = useState<Investment[]>([])
+  useEffect(() => {
+    if (!open) return
+    let alive = true
+    api.get<{ fixed: Investment[] }>('/investments')
+      .then((r) => { if (alive) setList(r.fixed.filter((i) => i.currency === 'BRL' && !(i.description ?? '').endsWith(` · ${goalTitle}`))) })
+      .catch(() => undefined)
+    return () => { alive = false }
+  }, [open, goalTitle])
+  return list
 }

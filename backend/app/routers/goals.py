@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from app.core.types import utcnow
 from app.core.db import db, get_or_404
 from app.core.deps import Ctx, Period, get_ctx, get_period
-from app.models import Goal, GoalSquare
+from app.models import Goal, GoalSquare, Investment
 from app.services import goal_squares
 from app.services.goal_service import calculate, calculate_all
 from app.services.finance import brl
@@ -34,6 +34,7 @@ class GoalIn(BaseModel):
 
 class PaintIn(BaseModel):
     bank: str | None = Field(None, max_length=60)
+    investment_id: int | None = Field(None, gt=0, le=2**63 - 1, description='Lança o valor como aporte neste investimento (renda fixa em R$)')
 
 
 class GoalUpdate(BaseModel):
@@ -117,25 +118,35 @@ def update(goal_id: int, body: GoalUpdate, ctx: Ctx = Depends(get_ctx)):
 @router.post('/{goal_id}/squares/{square_id}', summary='Quadradinhos: pinta o quadrado (depósito feito)')
 def paint_square(goal_id: int, square_id: int, body: PaintIn | None = None, ctx: Ctx = Depends(get_ctx)):
     goal, square = _square(ctx, goal_id, square_id)
+    body = body or PaintIn()
+    base = None
+    if body.investment_id is not None:
+        base = get_or_404(Investment.query.filter(Investment.id == body.investment_id,
+                                                  Investment.user_id.in_(ctx.uids)), 'Investimento não encontrado.')
     try:
-        goal_squares.paint(square, body.bank if body else None)
+        goal_squares.paint(goal, square, body.bank, base)
     except goal_squares.SquaresError as exc:
+        db.session.rollback()
         _bad(exc)
     db.session.commit()
     left = len(goal.squares) - goal_squares.painted(goal)
-    return _saved(goal, ctx, f'{brl(square.amount)} guardado. ' + (
+    where = f' e aplicado em {goal_squares.label(base)}' if base else ''
+    return _saved(goal, ctx, f'{brl(square.amount)} guardado{where}. ' + (
         f'Faltam {left} quadrados.' if left else '🎉 Todos os quadrados pintados!'))
 
 
 @router.delete('/{goal_id}/squares/{square_id}', summary='Quadradinhos: desfaz o depósito do quadrado')
 def unpaint_square(goal_id: int, square_id: int, ctx: Ctx = Depends(get_ctx)):
     goal, square = _square(ctx, goal_id, square_id)
+    had_investment = goal_squares.own_investment(square, ctx.uids) is not None
     try:
-        goal_squares.unpaint(square)
+        removed = goal_squares.unpaint(square, ctx.uids)
     except goal_squares.SquaresError as exc:
         _bad(exc)
     db.session.commit()
-    return _saved(goal, ctx, f'Depósito de {brl(square.amount)} desfeito.')
+    note = ('' if not had_investment else ' O valor também saiu do aporte em Investimentos.' if removed
+            else ' O aporte em Investimentos foi editado depois e ficou como está: ajuste por lá se quiser.')
+    return _saved(goal, ctx, f'Depósito de {brl(square.amount)} desfeito.{note}')
 
 
 @router.post('/{goal_id}/complete', summary='Marca meta como concluída')
