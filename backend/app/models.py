@@ -678,6 +678,7 @@ class GoalSquare(Base):
     investment_id = Column(Integer, ForeignKey('investments.id'), nullable=True)  # aporte lançado ao pintar
     # backref sem cascade: apagar o investimento (por qualquer caminho) grava NULL aqui
     investment = relationship('Investment', backref='goal_squares')
+    applied_to = Column(Text, nullable=True)  # investimento do banco (Open Finance) onde foi aplicado: só anotado
 
 
 class CategoryRule(Base):

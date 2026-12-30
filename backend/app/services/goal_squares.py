@@ -95,11 +95,15 @@ def _claim(square: GoalSquare, painted: bool, values: dict) -> None:
         raise SquaresError('Esse quadrado ainda não foi pintado.' if painted else 'Esse quadrado já está pintado.')
 
 
-def paint(goal: Goal, square: GoalSquare, bank: str | None, base: Investment | None = None) -> None:
+def paint(goal: Goal, square: GoalSquare, bank: str | None, base: Investment | None = None,
+          applied_to: str | None = None) -> None:
     """Pinta o quadrado; com `base` (já conferido como da família), soma o valor no aporte do mês.
+    `applied_to` é um investimento do banco: só anota o nome — o banco atualiza o saldo sozinho, e lançar
+    aporte aqui contaria o dinheiro duas vezes.
     Primeiro trava o quadrado (e com ele a escrita no banco), depois acha o aporte: um "desfazer" ao mesmo
     tempo não consegue apagar o aporte entre achar e somar."""
-    _claim(square, False, {'paid_at': utcnow(), 'bank': (bank or '').strip()[:60] or None, 'investment_id': None})
+    _claim(square, False, {'paid_at': utcnow(), 'bank': (bank or '').strip()[:60] or None, 'investment_id': None,
+                           'applied_to': (applied_to or '')[:120] or None})
     if base:
         inv = _monthly(goal, base)  # recusa (cripto, outra moeda) desfaz tudo: o router não confirma
         # soma no banco, arredondada: o SQLite faz conta em ponto flutuante
@@ -119,7 +123,7 @@ def unpaint(square: GoalSquare, uids: list[int]) -> bool:
     """Desfaz o quadrado e tira o valor dele do aporte que lançou (o aporte zerado some).
     Devolve False quando o aporte ficou menor que o quadrado (mexido por fora) e ficou como está."""
     inv = own_investment(square, uids)
-    _claim(square, True, {'paid_at': None, 'bank': None, 'investment_id': None})
+    _claim(square, True, {'paid_at': None, 'bank': None, 'investment_id': None, 'applied_to': None})
     ok = True
     if inv is not None:
         q = Investment.query.filter(Investment.id == inv.id)

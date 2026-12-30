@@ -185,6 +185,26 @@ def test_squares_goal(family, other_family):
     assert sq['paid_at'] and sq['investment_id'] is None
     assert family.delete(f"/goals/{gid}/squares/{big['id']}").status_code == 200
     assert [i['id'] for i in family.get('/investments').json()['fixed']] == [cdb_id]
+    # investimento do banco (Open Finance): só anota, sem aporte; o de outra família dá 404
+    from app.models import BankConnection, BankInvestment
+    mine = BankConnection(user_id=family.user['id'], item_id='aaaaaaaa-0000-0000-0000-000000000001', display_name='C6 Bank')
+    theirs = BankConnection(user_id=other_family.user['id'], item_id='aaaaaaaa-0000-0000-0000-000000000002')
+    session.add_all([mine, theirs])
+    session.flush()
+    bi = BankInvestment(connection_id=mine.id, pluggy_id='inv-meu', name='CDB C6', type='FIXED_INCOME', balance=500)
+    bi2 = BankInvestment(connection_id=theirs.id, pluggy_id='inv-dela', name='CDB dela', balance=500)
+    session.add_all([bi, bi2])
+    session.commit()
+    bi_id, bi2_id = bi.id, bi2.id
+    assert family.post(f"/goals/{gid}/squares/{big['id']}", json={'bank_investment_id': bi2_id}).status_code == 404
+    assert family.post(f"/goals/{gid}/squares/{big['id']}",
+                       json={'bank_investment_id': bi_id, 'investment_id': cdb_id}).status_code == 400
+    r = family.post(f"/goals/{gid}/squares/{big['id']}", json={'bank_investment_id': bi_id})
+    assert r.status_code == 200 and 'anotado em CDB C6' in r.json()['message']
+    sq = next(s for s in r.json()['goal']['squares'] if s['id'] == big['id'])
+    assert sq['investment'].startswith('CDB C6') and sq['investment_id'] is None
+    assert [i['id'] for i in family.get('/investments').json()['fixed']] == [cdb_id]
+    assert family.delete(f"/goals/{gid}/squares/{big['id']}").status_code == 200
     # centavos: somar e tirar não deixa resto de ponto flutuante
     cents = family.post('/goals', json={'title': 'Moedas', 'type': 'squares', 'target_amount': '12.75',
                                         'squares_count': 50, 'shuffle': False}).json()['goal']

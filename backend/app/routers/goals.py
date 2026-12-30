@@ -9,11 +9,12 @@ from pydantic import BaseModel, Field
 from app.core.types import utcnow
 from app.core.db import db, get_or_404
 from app.core.deps import Ctx, Period, get_ctx, get_period
-from app.models import Goal, GoalSquare, Investment
+from app.models import BankConnection, BankInvestment, Goal, GoalSquare, Investment
 from app.services import goal_squares
 from app.services.goal_service import calculate, calculate_all
 from app.services.finance import brl
 from app.services.serializers import goal_out
+from app.routers.pluggy import _seen as seen_connections  # bancos que a pessoa enxerga
 
 router = APIRouter(prefix='/goals', tags=['goals'])
 
@@ -35,6 +36,8 @@ class GoalIn(BaseModel):
 class PaintIn(BaseModel):
     bank: str | None = Field(None, max_length=60)
     investment_id: int | None = Field(None, gt=0, le=2**63 - 1, description='Lança o valor como aporte neste investimento (renda fixa em R$)')
+    bank_investment_id: int | None = Field(None, gt=0, le=2**63 - 1,
+                                           description='Investimento do banco (Open Finance) onde foi aplicado: só anota')
 
 
 class GoalUpdate(BaseModel):
@@ -123,14 +126,21 @@ def paint_square(goal_id: int, square_id: int, body: PaintIn | None = None, ctx:
     if body.investment_id is not None:
         base = get_or_404(Investment.query.filter(Investment.id == body.investment_id,
                                                   Investment.user_id.in_(ctx.uids)), 'Investimento não encontrado.')
+    applied = None
+    if body.bank_investment_id is not None:
+        if base is not None:
+            _bad(goal_squares.SquaresError('Escolha um investimento só: o lançado no FinFam ou o do banco.'))
+        bi = get_or_404(BankInvestment.query.join(BankConnection).filter(
+            BankInvestment.id == body.bank_investment_id, seen_connections(ctx)), 'Investimento não encontrado.')
+        applied = f'{bi.name or bi.subtype or "Investimento"} · {bi.connection.label}'
     try:
-        goal_squares.paint(goal, square, body.bank, base)
+        goal_squares.paint(goal, square, body.bank, base, applied)
     except goal_squares.SquaresError as exc:
         db.session.rollback()
         _bad(exc)
     db.session.commit()
     left = len(goal.squares) - goal_squares.painted(goal)
-    where = f' e aplicado em {goal_squares.label(base)}' if base else ''
+    where = f' e aplicado em {goal_squares.label(base)}' if base else f' e anotado em {applied}' if applied else ''
     return _saved(goal, ctx, f'{brl(square.amount)} guardado{where}. ' + (
         f'Faltam {left} quadrados.' if left else '🎉 Todos os quadrados pintados!'))
 

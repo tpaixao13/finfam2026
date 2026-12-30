@@ -148,7 +148,7 @@ def _squares_out(g: Goal) -> list[dict]:
         return inv if inv is not None and inv.user is not None and inv.user.tenant_id == family else None
     return [{'id': s.id, 'number': s.number, 'amount': money(s.amount), 'paid_at': iso(s.paid_at), 'bank': s.bank,
              'investment_id': aporte(s).id if aporte(s) else None,
-             'investment': aporte(s).description if aporte(s) else None} for s in g.squares]
+             'investment': aporte(s).description if aporte(s) else s.applied_to} for s in g.squares]
 
 
 def goal_out(d: dict, with_squares: bool = True) -> dict:

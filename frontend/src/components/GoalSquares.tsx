@@ -3,6 +3,7 @@ import { api } from '../lib/api'
 import { brl, dateBR } from '../lib/format'
 import { useAction, useSession } from '../lib/session'
 import type { Goal, GoalSquare, Investment } from '../lib/types'
+import type { BankInvestments } from '../pages/BankInvestments'
 import { Button, Field, Modal, Money, Segmented, Select } from './ui'
 
 const SQUARE_COUNTS = [50, 100, 200, 300, 365, 500]
@@ -67,14 +68,16 @@ function PaintModal({ goal, square, onClose, onDone }:
   const [busy, setBusy] = useState(false)
   const undo = !!square?.paid_at
   const path = square ? `/goals/${goal.id}/squares/${square.id}` : ''
-  const { list: investments, hint: investmentsHint } = useFixedInvestments(!!square && !undo, goal.title)
+  const { list: investments, hint: investmentsHint } = useInvestmentChoices(!!square && !undo, goal.title)
+  const chosen = investments.find((i) => i.value === investment)
 
   async function confirm(e: React.FormEvent) {
     e.preventDefault()
     if (!square) return
     setBusy(true)
     const r = await act(() => undo ? api.del<{ message: string }>(path) : api.post<{ message: string }>(path,
-      { bank: bank || null, investment_id: investment ? Number(investment) : null }))
+      { bank: bank || null, investment_id: chosen && !chosen.fromBank ? Number(investment.slice(1)) : null,
+        bank_investment_id: chosen?.fromBank ? Number(investment.slice(1)) : null }))
     setBusy(false)
     if (r) { setBank(''); setInvestment(''); onClose(); onDone() }
   }
@@ -88,7 +91,7 @@ function PaintModal({ goal, square, onClose, onDone }:
           <p className="span-2"><Money value={square.amount} tone={undo ? 'income' : undefined} className="paint-value" /></p>
           {undo ? (
             <p className="span-2 muted">Depositado em {dateBR(square.paid_at)}{square.bank ? ` · ${square.bank}` : ''}{square.investment ? ` · aplicado em ${square.investment}` : ''}.
-              {' '}O quadrado volta a ficar em branco e o valor sai de "{goal.title}"{square.investment ? ' e do aporte em Investimentos' : ''}.</p>
+              {' '}O quadrado volta a ficar em branco e o valor sai de "{goal.title}"{square.investment_id ? ' e do aporte em Investimentos' : ''}.</p>
           ) : (
             <>
               <p className="span-2 muted">O quadrado fica pintado e o valor entra em "{goal.title}".</p>
@@ -96,9 +99,10 @@ function PaintModal({ goal, square, onClose, onDone }:
                 <Select value={bank} onChange={(e) => setBank(e.target.value)} placeholder="Não informar" options={meta?.banks ?? []} />
               </Field>
               <Field label="Aplicou em algum investimento? (opcional)" className="span-2"
-                hint={investment ? 'O valor entra como aporte nesse investimento, com o mesmo tipo e taxa, e aparece em Investimentos.' : investmentsHint}>
+                hint={chosen ? (chosen.fromBank ? 'Investimento do banco: o FinFam só anota onde foi aplicado. O saldo o banco atualiza na próxima leitura.'
+                  : 'O valor entra como aporte nesse investimento, com o mesmo tipo e taxa, e aparece em Investimentos.') : investmentsHint}>
                 <Select value={investment} onChange={(e) => setInvestment(e.target.value)} placeholder="Não, ficou na conta"
-                  options={investments.map((i) => ({ value: i.id, label: `${i.description || i.investment_type} · ${i.annual_rate.toLocaleString('pt-BR')}% a.a.${i.user_name ? ` · ${i.user_name}` : ''}` }))} />
+                  options={investments} />
               </Field>
             </>
           )}
@@ -108,20 +112,29 @@ function PaintModal({ goal, square, onClose, onDone }:
   )
 }
 
-/** Investimentos que podem receber o depósito: renda fixa em reais, sem os aportes que a própria meta já lançou.
- *  `hint` diz por que a lista está vazia (carregando, erro ou nenhum cadastrado). */
-function useFixedInvestments(open: boolean, goalTitle: string) {
-  const [state, setState] = useState<{ list: Investment[]; hint?: string }>({ list: [] })
+interface InvestmentChoice { value: string; label: string; fromBank: boolean }
+
+/** Onde o depósito pode ter sido aplicado: investimentos lançados no FinFam (renda fixa em R$, viram aporte)
+ *  e os que o banco informa pelo Open Finance (só anotados). `hint` diz por que a lista está vazia. */
+function useInvestmentChoices(open: boolean, goalTitle: string) {
+  const [state, setState] = useState<{ list: InvestmentChoice[]; hint?: string }>({ list: [] })
   useEffect(() => {
     if (!open) return
     let alive = true
     setState({ list: [], hint: 'Carregando seus investimentos…' })
-    api.get<{ fixed: Investment[] }>('/investments')
-      .then((r) => {
-        const list = r.fixed.filter((i) => i.currency === 'BRL' && !(i.description ?? '').endsWith(` · ${goalTitle}`))
-        if (alive) setState({ list, hint: list.length ? undefined : 'Você ainda não tem investimento de renda fixa em reais. Cadastre em Investimentos para aplicar aqui.' })
-      })
-      .catch((e: unknown) => { if (alive) setState({ list: [], hint: `Não deu para carregar os investimentos: ${e instanceof Error ? e.message : 'erro'}` }) })
+    Promise.all([
+      api.get<{ fixed: Investment[] }>('/investments'),
+      api.get<BankInvestments>('/pluggy/investments').catch(() => null),
+    ]).then(([mine, bank]) => {
+      const manual = mine.fixed
+        .filter((i) => i.currency === 'BRL' && !(i.description ?? '').endsWith(` · ${goalTitle}`))
+        .map((i) => ({ value: `f${i.id}`, fromBank: false,
+          label: `${i.description || i.investment_type} · ${i.annual_rate.toLocaleString('pt-BR')}% a.a.${i.user_name ? ` · ${i.user_name}` : ''}` }))
+      const banks = (bank?.enabled ? bank.items : []).filter((i) => i.currency === 'BRL')
+        .map((i) => ({ value: `b${i.id}`, fromBank: true, label: `${i.name} · ${i.bank} (do banco)` }))
+      const list = [...manual, ...banks]
+      if (alive) setState({ list, hint: list.length ? undefined : 'Você ainda não tem investimento em reais. Cadastre em Investimentos para aplicar aqui.' })
+    }).catch((e: unknown) => { if (alive) setState({ list: [], hint: `Não deu para carregar os investimentos: ${e instanceof Error ? e.message : 'erro'}` }) })
     return () => { alive = false }
   }, [open, goalTitle])
   return state

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026.18.0 — quadradinho aplicado em investimento do banco (30/12/2026)
+
+- A lista "Aplicou em algum investimento?" (ao pintar um quadrado) agora mostra também os investimentos que o
+  **banco informa pelo Open Finance** — os que aparecem em Investimentos › Distribuição —, marcados "(do banco)".
+  - Investimento do banco: o FinFam **só anota** no quadrado onde foi aplicado. O saldo, o próprio banco atualiza
+    na próxima leitura; lançar aporte aqui contaria o dinheiro duas vezes.
+  - Investimento lançado à mão no FinFam: continua virando aporte, como na 2026.17.0.
+  - Só aparecem os bancos que você enxerga (os seus e os que alguém da família compartilhou).
+
 ## 2026.17.1 — lista de investimentos ao pintar o quadrado (30/12/2026)
 
 - Na janela "Depositar na meta", quando a lista "Aplicou em algum investimento?" está vazia, agora aparece o
